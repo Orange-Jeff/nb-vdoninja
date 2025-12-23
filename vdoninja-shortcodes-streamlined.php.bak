@@ -1,0 +1,501 @@
+<?php
+/**
+ * Plugin Name: NB-Ninja Stream (Streamlined Edition)
+ * Description: Simple VDO.Ninja stream embedding. One shortcode [nb_ninja_stream], infinite rooms via room override, clean orange-themed help.
+ * Version: 2.0.0
+ * Author: OrangeJeff & Gemini
+ */
+
+// Version: 2.0.0 (2025-10-22 - 14:15) - Complete rebuild!
+// ONE shortcode: [nb_ninja_stream]
+// Features: Settings-based config, room override for infinite rooms, solo/group params
+// Removed: All game show/multi-stream complexity (saved for future when game shows are ready)
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit; // Security check
+}
+
+class NB_Ninja_Stream_Admin {
+
+    public function __construct() {
+        add_action( 'admin_menu', array( $this, 'add_admin_menu' ) );
+        add_action( 'admin_init', array( $this, 'settings_init' ) );
+    }
+
+    public function add_admin_menu() {
+        add_options_page(
+            'NB-Ninja Stream Settings',
+            'NB-Ninja Stream',
+            'manage_options',
+            'nb_ninja_stream_settings',
+            array( $this, 'render_settings_page' )
+        );
+
+        add_submenu_page(
+            'options-general.php',
+            'NB-Ninja Stream Help',
+            null, // Hidden from menu
+            'manage_options',
+            'nb_ninja_stream_help',
+            array( $this, 'render_help_page' )
+        );
+    }
+
+    public function settings_init() {
+        register_setting( 'nb_ninja_stream_group', 'nb_ninja_stream_settings' );
+
+        // Main Stream Settings
+        add_settings_section(
+            'nb_ninja_stream_main',
+            'Your Stream Configuration',
+            null,
+            'nb_ninja_stream_main'
+        );
+
+        add_settings_field( 'room_name', 'Room Name', array( $this, 'render_text_field' ), 'nb_ninja_stream_main', 'nb_ninja_stream_main', [
+            'id' => 'room_name',
+            'placeholder' => 'Orange_Shirt_Blogs',
+            'description' => 'Your VDO.Ninja room name. This is like your channel name - guests need this to join.'
+        ]);
+
+        add_settings_field( 'stream_view_id', 'Stream View ID', array( $this, 'render_text_field' ), 'nb_ninja_stream_main', 'nb_ninja_stream_main', [
+            'id' => 'stream_view_id',
+            'placeholder' => 'mbT2JeK',
+            'description' => 'Your unique view ID from VDO.Ninja. Find this in your browser URL after "&view="'
+        ]);
+
+        add_settings_field( 'additional_params', 'Additional Parameters', array( $this, 'render_text_field' ), 'nb_ninja_stream_main', 'nb_ninja_stream_main', [
+            'id' => 'additional_params',
+            'placeholder' => 'autoplay&notify&beep&cleanoutput',
+            'description' => 'Extra VDO.Ninja parameters. Common: autoplay, notify, beep, solo, stereo, effects, cleanoutput, transparent'
+        ]);
+
+        // Display Settings
+        add_settings_section(
+            'nb_ninja_stream_display',
+            'Display Options',
+            null,
+            'nb_ninja_stream_display'
+        );
+
+        add_settings_field( 'loading_image', 'Loading Background Image (optional)', array( $this, 'render_text_field' ), 'nb_ninja_stream_display', 'nb_ninja_stream_display', [
+            'id' => 'loading_image',
+            'placeholder' => 'https://yoursite.com/image.jpg',
+            'description' => 'Image URL to show while stream loads. Leave empty for black background.'
+        ]);
+    }
+
+    public function render_text_field( $args ) {
+        $options = get_option( 'nb_ninja_stream_settings' );
+        $value = isset( $options[$args['id']] ) ? $options[$args['id']] : '';
+        ?>
+        <input type="text"
+               id="<?php echo esc_attr( $args['id'] ); ?>"
+               name="nb_ninja_stream_settings[<?php echo esc_attr( $args['id'] ); ?>]"
+               value="<?php echo esc_attr( $value ); ?>"
+               placeholder="<?php echo isset( $args['placeholder'] ) ? esc_attr( $args['placeholder'] ) : ''; ?>"
+               class="regular-text" />
+        <?php if ( isset( $args['description'] ) ): ?>
+            <p class="description"><?php echo $args['description']; ?></p>
+        <?php endif; ?>
+        <?php
+    }
+
+    public function render_settings_page() {
+        ?>
+        <div class="wrap">
+            <h1 style="background: linear-gradient(135deg, #ff7700 0%, #ff9800 100%); color: white; padding: 20px; margin: 20px 0; border-radius: 8px;">
+                🎥 NB-Ninja Stream Settings
+            </h1>
+
+            <div style="background: #fff5e6; border-left: 4px solid #ff7700; padding: 15px; margin-bottom: 20px;">
+                <p style="margin: 0; font-size: 16px;"><strong>📖 What is this?</strong> This plugin creates ONE simple shortcode: <code>[nb_ninja_stream]</code></p>
+                <p style="margin: 10px 0 0 0;">It displays your VDO.Ninja stream using the settings below. You can override the room name to create infinite isolated streaming rooms!</p>
+            </div>
+
+            <form method="post" action="options.php">
+                <?php settings_fields( 'nb_ninja_stream_group' ); ?>
+
+                <!-- Main Settings -->
+                <div style="background: white; border: 3px solid #ff7700; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
+                    <h2 style="margin-top: 0; color: #ff7700; border-bottom: 2px solid #ff7700; padding-bottom: 10px;">⚙️ Your Default Stream Settings</h2>
+                    <table class="form-table">
+                        <?php do_settings_sections( 'nb_ninja_stream_main' ); ?>
+                    </table>
+                </div>
+
+                <!-- Display Options -->
+                <div style="background: white; border: 3px solid #ff9800; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
+                    <h2 style="margin-top: 0; color: #ff9800; border-bottom: 2px solid #ff9800; padding-bottom: 10px;">🎨 Display Options</h2>
+                    <table class="form-table">
+                        <?php do_settings_sections( 'nb_ninja_stream_display' ); ?>
+                    </table>
+                </div>
+
+                <?php submit_button( 'Save Settings', 'primary', 'submit', true, array( 'style' => 'background: #ff7700; border-color: #ff7700; font-size: 18px; padding: 12px 40px;' ) ); ?>
+            </form>
+
+            <!-- Shortcode Examples -->
+            <div style="background: linear-gradient(135deg, #ff7700 0%, #ff9800 100%); border-radius: 8px; padding: 25px; margin: 30px 0; color: white;">
+                <h2 style="margin-top: 0; color: white;">📋 Your Shortcode (Copy & Paste into WordPress)</h2>
+
+                <div style="background: rgba(255,255,255,0.95); color: #333; padding: 20px; border-radius: 6px; margin: 15px 0;">
+                    <h3 style="margin-top: 0; color: #ff7700;">Basic Usage (Uses Your Settings Above)</h3>
+                    <code style="display: block; background: #f5f5f5; padding: 15px; border-left: 4px solid #ff7700; font-size: 16px; font-family: monospace;">[nb_ninja_stream]</code>
+                    <p style="margin: 10px 0 0 0; color: #666;">This displays your stream using the Room Name and View ID from settings above.</p>
+                </div>
+
+                <div style="background: rgba(255,255,255,0.95); color: #333; padding: 20px; border-radius: 6px; margin: 15px 0;">
+                    <h3 style="margin-top: 0; color: #ff9800;">Override Room (Infinite Rooms!)</h3>
+                    <code style="display: block; background: #f5f5f5; padding: 15px; border-left: 4px solid #ff9800; font-size: 16px; font-family: monospace;">[nb_ninja_stream room="GuestRoom"]</code>
+                    <p style="margin: 10px 0 0 0; color: #666;">This displays a DIFFERENT room. Each room name = isolated streaming space. Zero bandwidth until watched!</p>
+                </div>
+
+                <div style="background: rgba(255,255,255,0.95); color: #333; padding: 20px; border-radius: 6px; margin: 15px 0;">
+                    <h3 style="margin-top: 0; color: #ffa726;">Force Solo or Group View</h3>
+                    <code style="display: block; background: #f5f5f5; padding: 15px; border-left: 4px solid #ffa726; font-size: 14px; font-family: monospace; margin-bottom: 8px;">[nb_ninja_stream solo]</code>
+                    <code style="display: block; background: #f5f5f5; padding: 15px; border-left: 4px solid #ffa726; font-size: 14px; font-family: monospace;">[nb_ninja_stream group]</code>
+                    <p style="margin: 10px 0 0 0; color: #666;"><strong>solo</strong> = show only one stream. <strong>group</strong> = show everyone in room.</p>
+                </div>
+            </div>
+
+            <!-- Key Features -->
+            <div style="background: #fffaf0; border: 3px solid #ff9800; border-radius: 8px; padding: 25px; margin: 30px 0;">
+                <h2 style="margin-top: 0; color: #ff7700;">💡 Why This is Awesome</h2>
+                <ul style="font-size: 16px; line-height: 1.8;">
+                    <li><strong>Infinite Rooms:</strong> Use <code>room="AnyName"</code> to create unlimited isolated streaming spaces</li>
+                    <li><strong>Zero Bandwidth:</strong> P2P streaming - no bandwidth used until someone watches</li>
+                    <li><strong>Each Room = Complete Package:</strong> Every room is totally isolated from others</li>
+                    <li><strong>SaaS Potential:</strong> You could run a chat room site where everyone gets their own room on your website!</li>
+                    <li><strong>WordPress is Display Only:</strong> All control happens in your external VDO.Ninja director</li>
+                </ul>
+            </div>
+
+            <!-- Help Link -->
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="<?php echo admin_url('options-general.php?page=nb_ninja_stream_help'); ?>"
+                   class="button button-large"
+                   style="background: #ff7700; border-color: #ff7700; color: white; font-size: 18px; padding: 15px 40px; text-decoration: none;">
+                    📚 View Complete Help & Examples
+                </a>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_help_page() {
+        ?>
+        <div class="wrap">
+            <h1 style="background: linear-gradient(135deg, #ff7700 0%, #ff9800 100%); color: white; padding: 25px; margin: 20px 0; border-radius: 8px; text-align: center;">
+                📚 NB-Ninja Stream Help & Documentation
+            </h1>
+
+            <!-- Quick Start -->
+            <div style="background: white; border: 3px solid #ff7700; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: #ff7700; border-bottom: 3px solid #ff7700; padding-bottom: 10px;">🚀 Quick Start (3 Steps)</h2>
+
+                <div style="background: #fff5e6; padding: 20px; border-left: 4px solid #ff7700; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ff7700;">Step 1: Get Your VDO.Ninja Info</h3>
+                    <ol style="font-size: 16px; line-height: 1.8;">
+                        <li>Go to <a href="https://vdo.ninja/" target="_blank" style="color: #ff7700; font-weight: bold;">https://vdo.ninja/</a></li>
+                        <li>Create a room or start streaming</li>
+                        <li>Look at your browser address bar URL</li>
+                        <li>Find your <strong>room name</strong> (after <code>room=</code>) and <strong>view ID</strong> (after <code>view=</code>)</li>
+                    </ol>
+                    <p style="background: #fffaf0; padding: 12px; border-radius: 4px;"><strong>Example URL:</strong> <code>https://vdo.ninja/?view=<strong style="color: #ff7700;">mbT2JeK</strong>&room=<strong style="color: #ff9800;">Orange_Shirt_Blogs</strong>&autoplay</code></p>
+                </div>
+
+                <div style="background: #fff8f0; padding: 20px; border-left: 4px solid #ff9800; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ff9800;">Step 2: Enter Settings</h3>
+                    <p style="font-size: 16px;">Go to <strong>Settings → NB-Ninja Stream</strong> and enter:</p>
+                    <ul style="font-size: 16px; line-height: 1.8;">
+                        <li><strong>Room Name:</strong> Your room name from the URL</li>
+                        <li><strong>Stream View ID:</strong> Your view ID from the URL</li>
+                        <li><strong>Additional Parameters:</strong> Everything after the room name (like <code>autoplay&notify&beep</code>)</li>
+                    </ul>
+                </div>
+
+                <div style="background: #fffaf0; padding: 20px; border-left: 4px solid #ffa726; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ffa726;">Step 3: Use the Shortcode</h3>
+                    <p style="font-size: 16px;">Add this to any WordPress post or page:</p>
+                    <code style="display: block; background: #f5f5f5; padding: 20px; border-left: 4px solid #ffa726; font-size: 20px; font-family: monospace; text-align: center;">[nb_ninja_stream]</code>
+                    <p style="margin-top: 15px; font-size: 16px; color: #666;">That's it! Your stream will appear on the page.</p>
+                </div>
+            </div>
+
+            <!-- Advanced Features -->
+            <div style="background: white; border: 3px solid #ff9800; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: #ff9800; border-bottom: 3px solid #ff9800; padding-bottom: 10px;">🎯 Advanced Features</h2>
+
+                <div style="margin: 25px 0;">
+                    <h3 style="color: #ff7700;">🚪 Infinite Rooms (Room Override)</h3>
+                    <p style="font-size: 16px; line-height: 1.6;">Each room name creates a completely isolated streaming space. Perfect for multiple guests, game shows, or running a SaaS platform!</p>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-left: 4px solid #ff7700; margin: 15px 0;">
+                        <code style="font-size: 16px; font-family: monospace;">[nb_ninja_stream room="GuestRoom1"]</code>
+                        <p style="margin: 10px 0 0 0; color: #666;">Shows the stream from "GuestRoom1" instead of your default room</p>
+                    </div>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-left: 4px solid #ff9800; margin: 15px 0;">
+                        <code style="font-size: 16px; font-family: monospace;">[nb_ninja_stream room="GuestRoom2"]</code>
+                        <p style="margin: 10px 0 0 0; color: #666;">Completely different room, isolated from GuestRoom1</p>
+                    </div>
+
+                    <p style="background: #fff3cd; padding: 15px; border-radius: 5px; margin-top: 15px;">
+                        <strong>💡 Pro Tip:</strong> You could create infinite pages, each with a different room name, and run a whole streaming platform! Zero bandwidth until someone watches (P2P magic).
+                    </p>
+                </div>
+
+                <div style="margin: 25px 0;">
+                    <h3 style="color: #ff9800;">🎭 Solo vs Group View</h3>
+                    <p style="font-size: 16px; line-height: 1.6;">Control what viewers see:</p>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-left: 4px solid #ff7700; margin: 15px 0;">
+                        <code style="font-size: 16px; font-family: monospace;">[nb_ninja_stream solo]</code>
+                        <p style="margin: 10px 0 0 0; color: #666;">Force solo view - shows only ONE stream (typically the first person who joined)</p>
+                    </div>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-left: 4px solid #ff9800; margin: 15px 0;">
+                        <code style="font-size: 16px; font-family: monospace;">[nb_ninja_stream group]</code>
+                        <p style="margin: 10px 0 0 0; color: #666;">Force group view - shows EVERYONE in the room together</p>
+                    </div>
+                </div>
+
+                <div style="margin: 25px 0;">
+                    <h3 style="color: #ffa726;">⚡ Combine Parameters</h3>
+                    <p style="font-size: 16px; line-height: 1.6;">You can mix and match:</p>
+
+                    <div style="background: #f5f5f5; padding: 15px; border-left: 4px solid #ffa726; margin: 15px 0;">
+                        <code style="font-size: 16px; font-family: monospace;">[nb_ninja_stream room="BackstageRoom" solo]</code>
+                        <p style="margin: 10px 0 0 0; color: #666;">Shows "BackstageRoom" in solo view</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Common Parameters -->
+            <div style="background: white; border: 3px solid #ffa726; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: #ffa726; border-bottom: 3px solid #ffa726; padding-bottom: 10px;">🎛️ Common VDO.Ninja Parameters</h2>
+                <p style="font-size: 16px;">Add these to your "Additional Parameters" field in settings (separate with &amp;):</p>
+
+                <div style="columns: 2; column-gap: 30px; margin-top: 20px;">
+                    <div style="break-inside: avoid; margin-bottom: 20px; background: #f5f5f5; padding: 15px; border-radius: 5px;">
+                        <h4 style="margin: 0 0 10px 0; color: #ff7700;">👀 Viewer Parameters (Most Common)</h4>
+                        <ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+                            <li><code>autoplay</code> - Start video automatically</li>
+                            <li><code>solo</code> - Show only one stream</li>
+                            <li><code>notify</code> - Browser notifications</li>
+                            <li><code>beep</code> - Audio alert when someone joins</li>
+                            <li><code>cleanoutput</code> - Hide all controls</li>
+                            <li><code>transparent</code> - Transparent background</li>
+                        </ul>
+                    </div>
+
+                    <div style="break-inside: avoid; margin-bottom: 20px; background: #fff5e6; padding: 15px; border-radius: 5px;">
+                        <h4 style="margin: 0 0 10px 0; color: #ff9800;">🎨 Quality & Effects</h4>
+                        <ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+                            <li><code>stereo</code> - High-quality audio</li>
+                            <li><code>effects</code> - Enable blur/filters</li>
+                            <li><code>quality=0</code> - Low (mobile)</li>
+                            <li><code>quality=2</code> - High (default)</li>
+                            <li><code>quality=3</code> - Ultra (1080p+)</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <p style="background: #fff3cd; padding: 15px; border-radius: 5px; margin-top: 20px;">
+                    <strong>📖 Full Documentation:</strong> <a href="https://docs.vdo.ninja/" target="_blank" style="color: #ff7700; font-weight: bold;">https://docs.vdo.ninja/</a>
+                </p>
+            </div>
+
+            <!-- Real-World Examples -->
+            <div style="background: white; border: 3px solid #ff7700; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: #ff7700; border-bottom: 3px solid #ff7700; padding-bottom: 10px;">🌟 Real-World Examples</h2>
+
+                <div style="background: #fff5e6; padding: 20px; border-left: 4px solid #ff7700; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ff7700;">Example 1: Your Main Stream Page</h3>
+                    <p style="font-size: 16px;">Create a page called "Watch Live" with:</p>
+                    <code style="display: block; background: white; padding: 15px; border-radius: 4px; font-size: 16px; font-family: monospace; margin: 10px 0;">[nb_ninja_stream]</code>
+                    <p style="margin: 10px 0 0 0; color: #666;">This shows YOUR stream using the settings you configured.</p>
+                </div>
+
+                <div style="background: #fff8f0; padding: 20px; border-left: 4px solid #ff9800; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ff9800;">Example 2: Guest Room</h3>
+                    <p style="font-size: 16px;">Create a page called "Guest Backstage" with:</p>
+                    <code style="display: block; background: white; padding: 15px; border-radius: 4px; font-size: 16px; font-family: monospace; margin: 10px 0;">[nb_ninja_stream room="BackstageGuest"]</code>
+                    <p style="margin: 10px 0 0 0; color: #666;">This shows a DIFFERENT room - completely isolated from your main stream. Guest URL: <code>https://vdo.ninja/?push=BackstageGuest&label</code></p>
+                </div>
+
+                <div style="background: #fffaf0; padding: 20px; border-left: 4px solid #ffa726; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: #ffa726;">Example 3: Multi-Page Streaming Site</h3>
+                    <p style="font-size: 16px;">Create separate pages for different streamers:</p>
+                    <ul style="margin: 10px 0; padding-left: 20px; font-size: 16px; line-height: 1.8;">
+                        <li><strong>Page: "Watch Sarah"</strong> → <code>[nb_ninja_stream room="SarahStream"]</code></li>
+                        <li><strong>Page: "Watch Mike"</strong> → <code>[nb_ninja_stream room="MikeStream"]</code></li>
+                        <li><strong>Page: "Watch Alex"</strong> → <code>[nb_ninja_stream room="AlexStream"]</code></li>
+                    </ul>
+                    <p style="margin: 10px 0 0 0; color: #666;">Each page displays a different isolated stream. Zero bandwidth until someone watches!</p>
+                </div>
+            </div>
+
+            <!-- Understanding Your Workflow -->
+            <div style="background: linear-gradient(135deg, #ff7700 0%, #ff9800 100%); color: white; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: white; border-bottom: 3px solid white; padding-bottom: 10px;">🎛️ Understanding Your Workflow</h2>
+
+                <div style="background: rgba(255,255,255,0.15); padding: 20px; border-radius: 5px; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: white;">Where You Control Streaming (NOT WordPress)</h3>
+                    <p style="font-size: 16px; line-height: 1.6; margin: 0;">You run VDO.Ninja Director in a separate browser window. This is your control room where you:</p>
+                    <ul style="margin: 10px 0 0 20px; padding-left: 20px; font-size: 16px; line-height: 1.8;">
+                        <li>Start/stop your camera</li>
+                        <li>Mix audio</li>
+                        <li>Control what goes live</li>
+                        <li>See who's joining</li>
+                        <li>Get notifications</li>
+                    </ul>
+                </div>
+
+                <div style="background: rgba(255,255,255,0.15); padding: 20px; border-radius: 5px; margin: 20px 0;">
+                    <h3 style="margin-top: 0; color: white;">What WordPress Does (Display Only)</h3>
+                    <p style="font-size: 16px; line-height: 1.6; margin: 0;">WordPress is ONLY for showing the final output to viewers. It's like a TV screen - it just displays what's streaming.</p>
+                    <ul style="margin: 10px 0 0 20px; padding-left: 20px; font-size: 16px; line-height: 1.8;">
+                        <li>Embeds the stream iframe</li>
+                        <li>Shows loading background</li>
+                        <li>That's it!</li>
+                    </ul>
+                </div>
+
+                <p style="background: rgba(255,255,255,0.2); padding: 15px; border-radius: 5px; margin: 20px 0 0 0; font-size: 16px;">
+                    <strong>💡 Key Point:</strong> You control everything in VDO.Ninja. WordPress just shows the result to viewers. This keeps things simple and gives you full streaming power!
+                </p>
+            </div>
+
+            <!-- Troubleshooting -->
+            <div style="background: white; border: 3px solid #ff9800; border-radius: 8px; padding: 25px; margin-bottom: 25px;">
+                <h2 style="margin-top: 0; color: #ff9800; border-bottom: 3px solid #ff9800; padding-bottom: 10px;">🔧 Troubleshooting</h2>
+
+                <div style="margin: 20px 0;">
+                    <h3 style="color: #ff7700;">Stream Not Showing?</h3>
+                    <ul style="font-size: 16px; line-height: 1.8;">
+                        <li>Check that your Room Name and View ID are correct</li>
+                        <li>Make sure you're actually streaming in VDO.Ninja</li>
+                        <li>Try adding <code>autoplay</code> to Additional Parameters</li>
+                        <li>Check browser console for errors (F12)</li>
+                    </ul>
+                </div>
+
+                <div style="margin: 20px 0;">
+                    <h3 style="color: #ff9800;">Black Screen?</h3>
+                    <ul style="font-size: 16px; line-height: 1.8;">
+                        <li>This is normal if nobody is streaming yet</li>
+                        <li>Check that your camera is on in VDO.Ninja</li>
+                        <li>Verify the room names match exactly (case-sensitive!)</li>
+                    </ul>
+                </div>
+
+                <div style="margin: 20px 0;">
+                    <h3 style="color: #ffa726;">Wrong Stream Showing?</h3>
+                    <ul style="font-size: 16px; line-height: 1.8;">
+                        <li>Double-check your View ID matches your VDO.Ninja URL</li>
+                        <li>Make sure you're not using a guest invite URL (use YOUR viewer URL)</li>
+                        <li>Try using <code>solo</code> parameter if multiple people are in the room</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Back Button -->
+            <div style="text-align: center; margin: 30px 0;">
+                <a href="<?php echo admin_url('options-general.php?page=nb_ninja_stream_settings'); ?>"
+                   class="button button-large"
+                   style="background: #ff7700; border-color: #ff7700; color: white; font-size: 18px; padding: 15px 40px; text-decoration: none;">
+                    ⬅️ Back to Settings
+                </a>
+            </div>
+        </div>
+        <?php
+    }
+}
+
+// Initialize admin class
+new NB_Ninja_Stream_Admin();
+
+// [nb_ninja_stream] - The ONE shortcode to rule them all
+// Version 2.0 - Streamlined for control room viewing
+// Usage:
+//   [nb_ninja_stream] - uses admin settings
+//   [nb_ninja_stream room="CustomRoom"] - override room (infinite rooms!)
+//   [nb_ninja_stream solo] - force solo view
+//   [nb_ninja_stream group] - force group view
+//   [nb_ninja_stream room="BackstageRoom" solo] - combine parameters
+function nb_ninja_stream_shortcode( $atts ) {
+    $options = get_option( 'nb_ninja_stream_settings' );
+
+    // Parse shortcode attributes
+    $a = shortcode_atts(
+        array(
+            'room'  => '',     // Optional room override
+            'solo'  => null,   // Force solo view
+            'group' => null,   // Force group view (removes solo)
+        ),
+        $atts
+    );
+
+    // Get settings
+    $room_name = isset( $options['room_name'] ) ? $options['room_name'] : '';
+    $stream_view_id = isset( $options['stream_view_id'] ) ? $options['stream_view_id'] : '';
+    $additional_params = isset( $options['additional_params'] ) ? $options['additional_params'] : '';
+    $loading_image = isset( $options['loading_image'] ) ? $options['loading_image'] : '';
+
+    // Use room override if provided
+    if ( ! empty( $a['room'] ) ) {
+        $room_name = $a['room'];
+    }
+
+    // Validation
+    if ( empty( $room_name ) || empty( $stream_view_id ) ) {
+        return '<div style="padding: 20px; background: #ffebee; border: 2px solid #e57373; color: #c62828; border-radius: 8px; margin: 20px 0;">
+            <strong>⚠️ NB-Ninja-Stream Configuration Error</strong><br><br>
+            Please configure Room Name and Stream View ID in <a href="' . admin_url('options-general.php?page=nb_ninja_stream_settings') . '" style="color: #c62828; font-weight: bold;">Settings → NB-Ninja Stream</a>.
+        </div>';
+    }
+
+    // Build VDO.Ninja viewer URL
+    $final_url = 'https://vdo.ninja/?view=' . esc_attr( $stream_view_id ) . '&room=' . esc_attr( $room_name );
+
+    // Add additional parameters from settings
+    if ( ! empty( $additional_params ) ) {
+        $params = ltrim( $additional_params, '&' );
+        $final_url .= '&' . esc_attr( $params );
+    }
+
+    // Handle solo/group parameter shortcuts
+    if ( isset( $a['solo'] ) || isset( $a['group'] ) ) {
+        // Remove any existing solo parameter
+        $final_url = preg_replace( '/&solo(?:=[^&]*)?/', '', $final_url );
+
+        // Add solo if requested (and not group)
+        if ( isset( $a['solo'] ) && ! isset( $a['group'] ) ) {
+            $final_url .= '&solo';
+        }
+    }
+
+    // Build HTML output
+    $output = '<div style="position: relative; width: 100%; padding-bottom: 56.25%; background: #000; border-radius: 8px; overflow: hidden;">';
+
+    // Optional loading background image
+    if ( ! empty( $loading_image ) ) {
+        $output .= '<img src="' . esc_url( $loading_image ) . '" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover;" alt="Loading stream..." />';
+    }
+
+    // VDO.Ninja iframe
+    $output .= '<iframe ';
+    $output .= 'src="' . esc_url( $final_url ) . '" ';
+    $output .= 'style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; border: 0;" ';
+    $output .= 'allow="autoplay;camera;microphone;fullscreen;picture-in-picture;display-capture;midi;geolocation;gyroscope;screen-wake-lock" ';
+    $output .= 'title="VDO.Ninja Stream" ';
+    $output .= 'loading="lazy">';
+    $output .= '</iframe>';
+
+    $output .= '</div>';
+
+    return $output;
+}
+add_shortcode( 'nb_ninja_stream', 'nb_ninja_stream_shortcode' );
